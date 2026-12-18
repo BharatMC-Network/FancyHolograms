@@ -40,6 +40,7 @@ public final class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(@NotNull final PlayerQuitEvent event) {
+        loadingResourcePacks.remove(event.getPlayer().getUniqueId());
         FancyHolograms.get().getHologramThread().submit(() -> {
             for (final var hologram : this.plugin.getHologramsManager().getHolograms()) {
                 hologram.hideHologram(event.getPlayer());
@@ -72,16 +73,21 @@ public final class PlayerListener implements Listener {
         // Adding accepted resource-pack to the list of currently loading resource-packs for that player.
         if (event.getStatus() == Status.ACCEPTED)
             loadingResourcePacks.computeIfAbsent(playerUniqueId, (___) -> new ArrayList<>()).add(packUniqueId);
-        // Once successfully loaded (or failed to download), removing resource-pack from the map.
-        else if (event.getStatus() == Status.SUCCESSFULLY_LOADED || event.getStatus() == Status.FAILED_DOWNLOAD) {
-            loadingResourcePacks.computeIfAbsent(playerUniqueId, (___) -> new ArrayList<>()).removeIf(uuid -> uuid.equals(packUniqueId));
-            // Refreshing holograms once (possibly) all resource-packs are loaded.
-            if (loadingResourcePacks.get(playerUniqueId) != null && loadingResourcePacks.get(playerUniqueId).isEmpty()) {
-                // Removing player from the map, as they're no longer needed here.
-                loadingResourcePacks.remove(playerUniqueId);
-                // Refreshing holograms as to make sure custom textures are loaded.
-                for (final Hologram hologram : this.plugin.getHologramsManager().getHolograms()) {
-                    hologram.refreshHologram(event.getPlayer());
+        // Once finished (loaded, failed, declined, or discarded), removing resource-pack from the map.
+        else if (event.getStatus() == Status.SUCCESSFULLY_LOADED || event.getStatus() == Status.FAILED_DOWNLOAD
+                || event.getStatus() == Status.DECLINED || event.getStatus() == Status.DISCARDED) {
+            final List<UUID> packs = loadingResourcePacks.get(playerUniqueId);
+            if (packs != null) {
+                packs.removeIf(uuid -> uuid.equals(packUniqueId));
+                if (packs.isEmpty()) {
+                    // Removing player from the map, as they're no longer needed here.
+                    loadingResourcePacks.remove(playerUniqueId);
+                    if (event.getStatus() == Status.SUCCESSFULLY_LOADED || event.getStatus() == Status.FAILED_DOWNLOAD) {
+                        // Refreshing holograms as to make sure custom textures are loaded.
+                        for (final Hologram hologram : this.plugin.getHologramsManager().getHolograms()) {
+                            hologram.refreshHologram(event.getPlayer());
+                        }
+                    }
                 }
             }
         }
